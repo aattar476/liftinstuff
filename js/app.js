@@ -444,7 +444,6 @@ function renderHeader(){
     case 'interval-timer':{const it=state.intervalTimer;if(it&&(it.phase==='running'||it.phase==='paused'))return '';return back('cancelIntervalTimer()','Interval timer')}
     case 'preview':return back('setState({subPage:null})','Session');
     case 'program':return back("setState({subPage:null})",'Program');
-    case 'next-cycle':return back("setState({subPage:state.tab==='more'?null:null,_cycleDraft:null})",'Next cycle');
     case 'lift':return back("setState({subPage:null})",'Lift');
     case 'goals':return back("setState({subPage:null})",'Goals');
     case 'library':return back("setState({subPage:null})",'Exercise library');
@@ -479,7 +478,6 @@ function renderPage(){
     case 'interval-timer':return renderIntervalTimer();
     case 'preview':return renderPreview();
     case 'program':return renderProgramSettings();
-    case 'next-cycle':return renderNextCycle();
     case 'lift':return renderLiftDetail();
     case 'goals':return renderGoalsTab();
     case 'library':return renderLibraryTab();
@@ -1862,6 +1860,36 @@ async function seedProgramTemplates(){
   state.templates=seeded;
 }
 
+// Dec 2026: a session done outside the app on Thanksgiving (Nov 26), in a week
+// lost to being sick. Added once; the settings flag keeps it from coming back
+// if it's deleted later.
+function offAppThanksgiving(){
+  const sets=(n,reps,weights)=>Array.from({length:n},(_,i)=>({weight:Array.isArray(weights)?weights[i]:weights,reps,done:true,pr:false}));
+  const ex=(exerciseId,name,body,equip,s,more)=>({exerciseId,name,body,equip,isCardio:false,unit:'lb',perSide:false,perHand:false,kind:'weights',skipped:false,sets:s,...more});
+  const t=new Date(2026,10,26,12,0).toISOString();
+  return {id:'offapp-2026-11-26',name:'Upper (off-app)',startTime:t,endTime:t,durationSec:0,
+    notes:'Done outside the app on Thanksgiving and logged afterwards. Sick this week.',currentExIdx:0,
+    exercises:[
+      ex('b18','Pull-Up','Back','Bodyweight',sets(3,6,0)),
+      ex('c18','Dip (Chest)','Chest','Bodyweight',sets(3,8,0)),
+      ex('off_kbcircle','Kettlebell circles','Shoulders','Kettlebell',sets(3,10,20),{unit:'kg',wUnit:'kg',perSide:true,note:'10 each way'}),
+      ex('s8','Lateral Raise','Shoulders','Dumbbell',sets(3,8,[15,15,17.5]),{perHand:true}),
+      ex('off_bentrow','Bent-over dumbbell row','Back','Dumbbell',sets(3,8,25),{perHand:true}),
+      ex('off_isodecline','Iso-lateral decline press','Chest','Machine',sets(3,10,[120,140,140])),
+      ex('bi5','Dumbbell Curl','Biceps','Dumbbell',sets(3,10,25),{perHand:true}),
+      ex('off_triext','Triceps extension','Triceps','Cable',sets(3,10,40)),
+    ]};
+}
+async function seedOffAppThanksgiving(){
+  if(await dbGet('settings','seed_2026_11_26'))return false;
+  const w=offAppThanksgiving();
+  if(!state.workouts.some(x=>x.id===w.id)){await dbPut('workouts',w);state.workouts.push(w)}
+  const missed=state.program.missedWeeks||{};
+  if(!missed['2026-11-23']){state.program.missedWeeks={...missed,'2026-11-23':'Sick'};await dbPut('settings',JSON.parse(JSON.stringify(state.program)))}
+  await dbPut('settings',{key:'seed_2026_11_26',value:true});
+  return true;
+}
+
 async function initApp(){
   await openDB();
 
@@ -1880,7 +1908,7 @@ async function initApp(){
   // Program settings (weights, calendar), alert toggles, backup reminders
   const prog=await dbGet('settings','program');
   const base=JSON.parse(JSON.stringify(DEFAULT_PROGRAM));
-  state.program=prog?{...base,...prog,W:{...base.W,...prog.W},acc:{...base.acc,...prog.acc},accReady:{...(prog.accReady||{})},equip:{...(prog.equip||{})},
+  state.program=prog?{...base,...prog,acc:{...base.acc,...prog.acc},missedWeeks:{...(prog.missedWeeks||{})},equip:{...(prog.equip||{})},
     bw:{pullup:{...base.bw.pullup,...((prog.bw||{}).pullup||{})},dip:{...base.bw.dip,...((prog.bw||{}).dip||{})}}}:base;
   // Nov 2026: pull-ups and dips got their own reps and weights (was one shared "pud" weight).
   if(!prog||!prog.bw){const old=(state.program.acc||{}).pud||0;state.program.bw.pullup.add=old;state.program.bw.dip.add=old}
@@ -1897,6 +1925,8 @@ async function initApp(){
 
   // The program's sessions are the only templates (the engine fills in each week's numbers).
   await seedProgramTemplates();
+
+  if(await seedOffAppThanksgiving())queueMacSync();
 
   // Ask the browser not to evict our data under storage pressure.
   // Catch up a Mac sync that didn't get through, or one a day.

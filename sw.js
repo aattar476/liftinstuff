@@ -1,5 +1,5 @@
 // Bump CACHE_NAME on every release so phones drop the old files.
-const CACHE_NAME = 'liftinstuff-v4';
+const CACHE_NAME = 'liftinstuff-v5';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/styles.css',
   './js/program.js', './js/timers.js', './js/db.js',

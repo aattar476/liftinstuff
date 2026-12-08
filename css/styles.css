@@ -129,6 +129,7 @@ section{display:grid;gap:12px}
 .tl-week.is-now{background:color-mix(in srgb,var(--accent) 10%,var(--surface));border-color:var(--accent);border-top-color:var(--accent)}
 .tl-week .wk{font-family:var(--f-display);font-weight:600;font-size:1.05rem;line-height:1}
 .tl-week .dt{font-size:.66rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-week .missed{font-family:var(--f-mono);font-size:.6rem;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
 .tl-week .now{font-family:var(--f-mono);font-size:.6rem;color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
 .legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.75rem;color:var(--muted)}
 .legend span{display:inline-flex;align-items:center;gap:5px}

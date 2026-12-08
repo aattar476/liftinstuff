@@ -87,7 +87,7 @@ function startProgramSession(id,weekIdx){
   unlockAudio();
   state.session={
     id:uid(),kind:'program',name:sess.name,startTime:new Date().toISOString(),
-    program:{sessionId:id,weekId:w.id,weekLabel:w.label,weekIdx:w.idx,cycle:w.cyc,cat:sess.cat},
+    program:{sessionId:id,weekId:w.id,weekLabel:w.label,weekIdx:w.idx,cat:sess.cat},
     steps:sess.steps.map(s=>({...JSON.parse(JSON.stringify(s)),status:'todo'})),
     stepIdx:0,notes:'',timer:null,suggest:[],exercises:[],
   };
@@ -206,10 +206,6 @@ function completeStep(si){
   const s=state.session,step=s.steps[si];
   step.status='done';
   swStop(step);
-  if(step.acc&&hitTopOfRange(step,step.exs[0].sets)&&!state.program.accReady[step.acc]){
-    state.program.accReady[step.acc]=true;saveProgram();
-    s.suggest.push({acc:step.acc,text:step.title+': every set hit '+step.topReps+' reps. Add 5 lb and drop back to the bottom of the range.'});
-  }
   if(step.bwPlan&&!step._bwApplied){step._bwApplied=true;progressBodyweight(step)}
   if(si===s.stepIdx&&si<s.steps.length-1)s.stepIdx=si+1;
 }
@@ -234,7 +230,6 @@ function progressBodyweight(step){
 async function applySuggestion(i){
   const sug=state.session.suggest[i];if(!sug)return;
   if(sug.bw){const b=state.program.bw[sug.bw];b.add=(b.add||0)+5;b.reps=BW_PLAN[sug.bw].start}
-  else{state.program.acc[sug.acc]=(state.program.acc[sug.acc]||0)+5;delete state.program.accReady[sug.acc]}
   await saveProgram();
   state.session.suggest.splice(i,1);saveSession();render();
 }

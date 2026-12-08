@@ -132,8 +132,7 @@ function renderMore(){
   const tog=(k,label,note)=>`<label class="toggle-row"><span>${label}${note?`<small class="muted">${note}</small>`:''}</span><input type="checkbox" ${a[k]?'checked':''} onchange="setAlert('${k}',this.checked)"></label>`;
   const archive=state.templatesArchive;
   return `<section><h2>Program</h2>
-      <button class="list-row" onclick="openProgramSettings()"><span><b>Weights &amp; calendar</b><i>Cycle ${p.cycleStarted} · squat ${p.W.squat} · bench ${p.W.bench} · dead ${p.W.deadlift} · OHP ${p.W.ohp}</i></span><span>›</span></button>
-      <button class="list-row" onclick="openNextCycle()"><span><b>Start next cycle</b><i>Apply the jumps and edit before confirming</i></span><span>›</span></button>
+      <button class="list-row" onclick="openProgramSettings()"><span><b>Program settings</b><i>Main lifts 3×5, your weight · kettlebell ${p.kbKg} kg</i></span><span>›</span></button>
     </section>
     <section><h2>Timer alerts</h2>
       <div class="card">
