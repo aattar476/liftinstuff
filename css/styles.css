@@ -379,3 +379,10 @@ details.card summary{min-height:var(--tap);display:flex;align-items:center;curso
 .mac-status{font-size:.85rem;color:var(--muted);margin:6px 0 10px}
 .mac-status.ok{color:var(--good)}
 .mac-status.bad{color:var(--yellow)}
+
+/* Top set / Est. 1RM switch on the lift page */
+.seg{display:flex;border:1px solid var(--line);margin:12px 0 0}
+.seg button{flex:1;min-height:44px;font-family:var(--f-mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);background:var(--surface)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{color:var(--ink);background:color-mix(in srgb,var(--accent) 14%,var(--surface));box-shadow:inset 0 -2px 0 var(--accent)}
+.fine{font-size:.78rem;margin-top:8px}

@@ -28,24 +28,36 @@ function renderHistory(){
 function setLbOf(e,s){return (s.weight||0)*(e.unit==='kg'?KG_TO_LB:1)}
 function isWeightedLog(e){return !e.isCardio&&e.unit!=='s'&&e.unit!=='min'}
 
-// Heaviest set per session for one exercise (more reps breaks a tie).
+// Estimated one-rep max (Epley). A single counts as itself; above 10 reps the estimate is too loose to use.
+const E1RM_MAX_REPS=10;
+function est1RM(weight,reps){
+  if(!(weight>0)||!(reps>=1)||reps>E1RM_MAX_REPS)return null;
+  return reps===1?weight:weight*(1+reps/30);
+}
+
+// Heaviest set per session for one exercise (more reps breaks a tie), plus that session's best estimated 1RM.
 function topSets(exerciseId){
   const out=[];
   for(const w of state.workouts){
-    let top=null;
+    let top=null,e1=null;
     for(const e of w.exercises){
       if(e.exerciseId!==exerciseId||!isWeightedLog(e))continue;
       for(const s of e.sets||[]){
         if(!s.done||!(s.weight>0))continue;
         const lb=setLbOf(e,s);
         if(!top||lb>top.lb||(lb===top.lb&&(s.reps||0)>top.reps))top={lb,weight:s.weight,unit:e.unit==='kg'?'kg':'lb',reps:s.reps||0,date:w.startTime,workout:w.name,wid:w.id};
+        const est=est1RM(lb,s.reps||0);
+        if(est&&(!e1||est>e1.lb))e1={lb:est,native:est1RM(s.weight,s.reps),weight:s.weight,reps:s.reps};
       }
     }
-    if(top)out.push(top);
+    if(top){top.e1=e1;out.push(top)}
   }
   out.sort((a,b)=>new Date(a.date)-new Date(b.date));
-  let best=null;
-  for(const t of out){if(!best||t.lb>best.lb||(t.lb===best.lb&&t.reps>best.reps)){t.best=true;best=t}}
+  let best=null,bestE1=0;
+  for(const t of out){
+    if(!best||t.lb>best.lb||(t.lb===best.lb&&t.reps>best.reps)){t.best=true;best=t}
+    if(t.e1&&t.e1.lb>bestE1+.01){t.e1.best=true;bestE1=t.e1.lb}
+  }
   return out;
 }
 
@@ -70,6 +82,7 @@ function renderProgress(){
       <div class="stat"><span class="num">${weekW.reduce((s,w)=>s+doneSets(w),0)}</span><small>sets</small></div>
       <div class="stat"><span class="num">${vol>=1000?(vol/1000).toFixed(1)+'k':Math.round(vol)}</span><small>lb volume</small></div>
     </div>
+    ${renderE1Section(lifts)}
     <section><div class="sec-head"><h2>Lifts</h2><span class="eyebrow">top set · best</span></div>
       ${lifts.length?lifts.map(l=>`<button class="lift-row" onclick="openLift('${l.id}')">
         <span><b>${esc(l.name)}</b><i>${l.tops.length} session${l.tops.length>1?'s':''}</i></span>
@@ -86,17 +99,41 @@ function renderProgress(){
     </section>`;
 }
 
+// Est. 1RM for the four main lifts: latest session's estimate, with the all-time best underneath.
+function renderE1Section(lifts){
+  const rows=MAIN_LIB_IDS.map(id=>lifts.find(l=>l.id===id)).filter(Boolean)
+    .map(l=>({l,e:l.tops.filter(t=>t.e1)})).filter(r=>r.e.length);
+  if(!rows.length)return '';
+  return `<section><div class="sec-head"><h2>Est. 1RM</h2><span class="eyebrow">latest · best</span></div>
+      ${rows.map(({l,e})=>{const last=e[e.length-1],best=e.filter(t=>t.e1.best).pop();
+        return `<button class="lift-row" onclick="openLift('${l.id}','e1')">
+        <span><b>${esc(l.name)}</b><i>from ${last.e1.weight}×${last.e1.reps} · ${shortDate(last.date)}</i></span>
+        ${sparkline(e.map(t=>t.e1.lb))}
+        <span class="num">${Math.round(last.e1.lb)} lb<br><small class="muted">best ${Math.round(best.e1.lb)}</small></span></button>`}).join('')}
+      <p class="muted fine">Estimated from your best set each session (weight × (1 + reps ÷ 30)). Sets over ${E1RM_MAX_REPS} reps are left out.</p>
+    </section>`;
+}
+
 const shortDate=d=>{const x=new Date(d);return x.toLocaleDateString('en-US',x.getFullYear()===new Date().getFullYear()?{month:'short',day:'numeric'}:{month:'short',day:'numeric',year:'2-digit'})};
-function openLift(id){state._liftId=id;state.subPage='lift';render()}
+function openLift(id,mode){state._liftId=id;state._liftMode=mode==='e1'?'e1':'top';state.subPage='lift';render()}
+function setLiftMode(m){state._liftMode=m;render()}
 function renderLiftDetail(){
   const id=state._liftId,tops=topSets(id),ex=getAllExercises().find(e=>e.id===id);
   if(!tops.length)return '<p class="muted">No logged sets yet.</p>';
   const best=tops.filter(t=>t.best).pop();
-  return `<div class="sel-banner"><strong>${esc(ex?ex.name:tops[0].workout)}</strong><span class="num">best ${best.weight} ${best.unit} × ${best.reps}</span><span class="focus">${tops.length} sessions</span></div>
-    <div class="chart">${(()=>{const kg=tops.every(t=>t.unit==='kg');   // kettlebell lifts stay in kg
-      return svgLineChart(tops.map(t=>({x:new Date(t.date),y:kg?t.weight:t.lb,best:t.best})),{unit:kg?'kg':'lb'})})()}</div>
-    <table class="sets"><thead><tr><th>Date</th><th>Top set</th><th>Session</th></tr></thead><tbody>
-    ${tops.slice().reverse().map(t=>`<tr><td class="num">${shortDate(t.date)}</td><td class="rx">${t.weight} ${t.unit} × ${t.reps}${t.best?'<span class="badge">new best</span>':''}</td><td class="muted"><button class="link" onclick="viewWorkout('${t.wid}')">${esc(t.workout)}</button></td></tr>`).join('')}
+  const kg=tops.every(t=>t.unit==='kg'),unit=kg?'kg':'lb';   // kettlebell lifts stay in kg
+  const e1v=t=>Math.round(kg?t.e1.native:t.e1.lb);
+  const ests=tops.filter(t=>t.e1),bestE=ests.filter(t=>t.e1.best).pop();
+  const mode=state._liftMode==='e1'&&ests.length?'e1':'top';
+  const pts=mode==='e1'?ests.map(t=>({x:new Date(t.date),y:kg?t.e1.native:t.e1.lb,best:t.e1.best}))
+    :tops.map(t=>({x:new Date(t.date),y:kg?t.weight:t.lb,best:t.best}));
+  return `<div class="sel-banner"><strong>${esc(ex?ex.name:tops[0].workout)}</strong><span class="num">best ${best.weight} ${best.unit} × ${best.reps}</span>${bestE?`<span class="num">est. 1RM ${e1v(bestE)} ${unit}</span>`:''}<span class="focus">${tops.length} sessions</span></div>
+    ${ests.length?`<div class="seg" role="group" aria-label="Chart shows">
+      <button class="${mode==='top'?'on':''}" aria-pressed="${mode==='top'}" onclick="setLiftMode('top')">Top set</button>
+      <button class="${mode==='e1'?'on':''}" aria-pressed="${mode==='e1'}" onclick="setLiftMode('e1')">Est. 1RM</button></div>`:''}
+    <div class="chart">${svgLineChart(pts,{unit})}</div>
+    <table class="sets"><thead><tr><th>Date</th><th>Top set</th><th>Est. 1RM</th><th>Session</th></tr></thead><tbody>
+    ${tops.slice().reverse().map(t=>`<tr><td class="num">${shortDate(t.date)}</td><td class="rx">${t.weight} ${t.unit} × ${t.reps}${t.best?'<span class="badge">new best</span>':''}</td><td class="num">${t.e1?e1v(t):'—'}</td><td class="muted"><button class="link" onclick="viewWorkout('${t.wid}')">${esc(t.workout)}</button></td></tr>`).join('')}
     </tbody></table>`;
 }
 
